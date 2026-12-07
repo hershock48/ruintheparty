@@ -17,6 +17,19 @@ const nextConfig: NextConfig = {
         has: [{ type: "host", value: "ruintheparty.glazedweb.com" }],
         headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
       },
+      // Browser hardening on every host. Vercel already sends HSTS at the
+      // edge; these are the ones only the app can set. No full CSP: Next's
+      // own inline hydration scripts would need nonces, and this site loads
+      // no third-party script, so frame-ancestors is the part worth having.
+      {
+        source: "/:path*",
+        headers: [
+          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=()" },
+        ],
+      },
     ];
   },
 
