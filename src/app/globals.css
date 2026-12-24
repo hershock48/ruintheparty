@@ -308,15 +308,28 @@ html.js [data-reveal][data-shown] .stamp {
   transform: rotate(-1.5deg);
 }
 /* The beat between refrain lines (Reveal's queue reads --reveal-gap).
-   Longer on a phone, where all five lines share one screen and the
-   whole chant plays out in front of the reader (Kevin, 2026-10-02:
-   "slow it down a touch more on phone"). */
+   Still one line at a time, still a touch slower on a phone where all
+   five share one screen, but the whole chant now lands in about two
+   seconds. At 1100/1450ms (the launch values) a phone showed one line
+   at 0.3s, three at 3.3s and four at 6.3s: anyone scrolling at reading
+   speed met a black band and moved on (usability audit, 2026-12-23). */
 .refrain {
-  --reveal-gap: 1100ms;
+  --reveal-gap: 380ms;
 }
 @media (max-width: 47.99rem) {
   .refrain {
-    --reveal-gap: 1450ms;
+    --reveal-gap: 460ms;
+  }
+}
+
+/* On paper there is no scrolling to reveal into: everything shows. */
+@media print {
+  html.js [data-reveal],
+  html.js [data-reveal] .stamp,
+  html.js [data-reveal] .odo-col {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
   }
 }
 

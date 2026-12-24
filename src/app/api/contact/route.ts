@@ -13,9 +13,10 @@ export const runtime = "nodejs";
  * so whoever reads the inbox just hits reply.
  *
  * When mail is not configured the visitor is told the truth (there is no
- * address to give them: the client shows none on the site), and the full
- * payload is written to the log so nothing a real person typed is lost. What this route never does is answer ok when
- * the message went nowhere.
+ * address to give them: the client shows none on the site, so the second
+ * route offered is Instagram), and the full payload is written to the log so
+ * nothing a real person typed is lost. What this route never does is answer
+ * ok when the message went nowhere.
  */
 
 const MAX = { name: 120, email: 200, who: 60, message: 4000 };
@@ -29,24 +30,17 @@ function looksLikeEmail(v: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
 }
 
-function escapeHtml(v: string) {
-  return v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-}
-
 /**
- * The no-JS path answers with a real page instead of JSON. Tiny,
- * self-styled, honest: the error page carries the same message and the
- * email address. backHref is a real link, not javascript:history.back();
- * this page exists precisely for visitors without JavaScript.
+ * The no-JS path answers with a 303 to /sorry, a real page of the site, keyed
+ * by `why`; the page owns the copy. backHref is a real link back to the form,
+ * not javascript:history.back(); this path exists precisely for visitors
+ * without JavaScript. (The JS path gets JSON and renders the error inline.)
  */
-function htmlPage(title: string, message: string, status: number, backHref: string) {
-  return new Response(
-    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title></head>
-<body style="font-family:system-ui,sans-serif;background:#000;color:#E6E6E6;display:grid;place-items:center;min-height:100vh;margin:0;padding:24px;text-align:center">
-<div><h1 style="font-size:1.6rem;color:#fff">${escapeHtml(title)}</h1><p style="max-width:34rem;line-height:1.6">${escapeHtml(message)}</p>
-<p><a href="${escapeHtml(backHref)}" style="color:#00DFDF">Go back to the form</a></p></div></body></html>`,
-    { status, headers: { "Content-Type": "text/html; charset=utf-8" } },
-  );
+function sorry(request: Request, why: string) {
+  const u = new URL("/sorry", request.url);
+  u.searchParams.set("why", why);
+  u.searchParams.set("back", backHrefFrom(request));
+  return NextResponse.redirect(u, 303);
 }
 
 /** Same-origin referer path, so the error page can link back to the form. */
@@ -72,7 +66,7 @@ export async function POST(request: Request) {
     try {
       b = Object.fromEntries((await request.formData()).entries());
     } catch {
-      return htmlPage("That did not work", "The form could not be read. Please go back and try again.", 400, backHrefFrom(request));
+      return sorry(request, "form");
     }
   } else {
     let parsed: unknown;
@@ -89,9 +83,10 @@ export async function POST(request: Request) {
     b = parsed as Record<string, unknown>;
   }
 
-  /** One reply helper so the JSON and form paths cannot drift. */
-  const fail = (error: string, status: number) =>
-    isForm ? htmlPage("One more thing", error, status, backHrefFrom(request)) : NextResponse.json({ error }, { status });
+  /** One reply helper so the JSON and form paths cannot drift: the same
+      key picks the copy on /sorry that the JSON path sends inline. */
+  const fail = (why: string, error: string, status: number) =>
+    isForm ? sorry(request, why) : NextResponse.json({ error }, { status });
 
   // Honeypot. Real people never fill this in because they never see it.
   if (clean(b.company, 100)) {
@@ -106,9 +101,9 @@ export async function POST(request: Request) {
   const topic = clean(b.topic, 20);
   const message = clean(b.message, MAX.message);
 
-  if (!name) return fail("Please add your name.", 400);
-  if (!email || !looksLikeEmail(email)) return fail("Please add an email address we can answer.", 400);
-  if (!message) return fail("Please tell us what you need.", 400);
+  if (!name) return fail("name", "Please add your name.", 400);
+  if (!email || !looksLikeEmail(email)) return fail("email", "Please add an email address we can answer.", 400);
+  if (!message) return fail("message", "Please tell us what you need.", 400);
 
   const { SMTP_HOST, SMTP_USER, SMTP_PASS } = process.env;
   const CONTACT_TO = (topic === "teams" && process.env.TEAMS_TO) || process.env.CONTACT_TO;
@@ -120,7 +115,7 @@ export async function POST(request: Request) {
   if (!SMTP_HOST || !SMTP_USER || !SMTP_PASS || !CONTACT_TO) {
     // Unconfigured. Log everything so nothing is lost, then tell the truth.
     console.error("[contact] mail not configured; message follows\n" + text);
-    return fail("We could not send this just now. Please try again in a few minutes, we are sorry for the hassle.", 503);
+    return fail("mail", "We could not send this just now. Please try again in a few minutes, we are sorry for the hassle.", 503);
   }
 
   try {
@@ -139,7 +134,7 @@ export async function POST(request: Request) {
     });
   } catch (err) {
     console.error("[contact] send failed; message follows\n" + text, err);
-    return fail("We could not send this just now. Please try again in a few minutes.", 502);
+    return fail("mail", "We could not send this just now. Please try again in a few minutes.", 502);
   }
 
   return isForm ? NextResponse.redirect(new URL("/thanks", request.url), 303) : NextResponse.json({ ok: true });
