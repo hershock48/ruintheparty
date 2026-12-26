@@ -17,15 +17,17 @@ export const runtime = "nodejs";
  * is built but switched off, and the visitor is told exactly that rather
  * than shown a fake receipt.
  */
-function page(title: string, message: string, status: number, back: string) {
-  const esc = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-  return new Response(
-    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title></head>
-<body style="font-family:system-ui,sans-serif;background:#000;color:#E6E6E6;display:grid;place-items:center;min-height:100vh;margin:0;padding:24px;text-align:center">
-<div><h1 style="font-size:1.6rem;color:#fff">${esc(title)}</h1><p style="max-width:34rem;line-height:1.6">${esc(message)}</p>
-<p><a href="${esc(back)}" style="color:#00DFDF">Back to the shop</a></p></div></body></html>`,
-    { status, headers: { "Content-Type": "text/html; charset=utf-8" } },
-  );
+/**
+ * Every failure is a 303 to /sorry, a real page of the site with the header
+ * and nav, keyed by `why` (the page owns the copy; no text rides in the URL).
+ * A redirect drops the 4xx status, which is fine: the poster is a person on
+ * a form, and the success path is a 303 as well.
+ */
+function sorry(request: Request, why: string, back: string) {
+  const u = new URL("/sorry", request.url);
+  u.searchParams.set("why", why);
+  u.searchParams.set("back", back);
+  return NextResponse.redirect(u, 303);
 }
 
 export async function POST(request: Request) {
@@ -36,21 +38,16 @@ export async function POST(request: Request) {
     slug = String(fd.get("slug") ?? "");
     size = String(fd.get("size") ?? "");
   } catch {
-    return page("That did not work", "The form could not be read.", 400, "/shop");
+    return sorry(request, "form", "/shop");
   }
 
   const product = bySlug(slug);
-  if (!product) return page("Not on the shelf", "That product does not exist.", 404, "/shop");
-  if (!product.sizes.includes(size)) return page("Pick a size", "Choose a size and try again.", 400, `/shop/${product.slug}`);
+  if (!product) return sorry(request, "product", "/shop");
+  if (!product.sizes.includes(size)) return sorry(request, "size", `/shop/${product.slug}`);
 
   const key = process.env.STRIPE_SECRET_KEY;
   if (!SHOP_LIVE || !key) {
-    return page(
-      "The store is not open yet",
-      `The shop is built and switched off until Ruin the Party connects its own Stripe account. Nothing was charged. When it opens, ${product.name.toLowerCase()} in ${size} will be here.`,
-      503,
-      `/shop/${product.slug}`,
-    );
+    return sorry(request, "closed", `/shop/${product.slug}`);
   }
 
   const origin = process.env.SITE_URL || new URL(request.url).origin;
@@ -76,7 +73,7 @@ export async function POST(request: Request) {
   const json = (await res.json().catch(() => ({}))) as { url?: string; error?: { message?: string } };
   if (!res.ok || !json.url) {
     console.error("[checkout] stripe refused", json.error?.message ?? res.status);
-    return page("Checkout is not answering", "Stripe did not start a checkout. Nothing was charged. Try again in a minute.", 502, `/shop/${product.slug}`);
+    return sorry(request, "stripe", `/shop/${product.slug}`);
   }
   return NextResponse.redirect(json.url, 303);
 }

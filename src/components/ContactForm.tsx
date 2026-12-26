@@ -1,14 +1,18 @@
 "use client";
 
 import { useState } from "react";
+import { site } from "@/data/site";
 
 type Status = "idle" | "sending" | "done" | "error";
 
 /**
  * The one form. Posts JSON to /api/contact with JavaScript, or a plain form
- * post without it (same endpoint, 303 to /thanks). The failure path never
- * lies: if sending is not configured or errors, the visitor sees the real
- * email address and their message stays on the screen.
+ * post without it (same endpoint, 303 to /thanks, or to /sorry on a failure).
+ * The failure path never lies: if sending is not configured or errors, the
+ * visitor is told so, offered Instagram as the second route, and their
+ * message stays on the screen. Nothing under "I am a" is pre-ticked unless
+ * the page passes a preset: a default of Student filed every coach who
+ * skipped the row as a student.
  */
 /**
  * `topic` rides along as a hidden field so /api/contact can route the
@@ -82,7 +86,7 @@ export default function ContactForm({ preset = "", topic = "" }: { preset?: stri
         <div className="mt-2 flex flex-wrap gap-2">
           {["Student", "Athlete", "Parent", "Coach or teacher", "School or organization", "Other"].map((who) => (
             <label key={who} className="inline-flex min-h-12 cursor-pointer items-center gap-2 border border-chalk/25 px-4 py-2 text-chalk has-checked:border-teal has-checked:bg-teal/10 has-checked:text-white has-focus-visible:outline-3 has-focus-visible:outline-offset-3 has-focus-visible:outline-teal">
-              <input type="radio" name="who" value={who} defaultChecked={preset ? who === preset : who === "Student"} className="accent-teal" />
+              <input type="radio" name="who" value={who} defaultChecked={preset ? who === preset : undefined} className="accent-teal" />
               {who}
             </label>
           ))}
@@ -97,9 +101,18 @@ export default function ContactForm({ preset = "", topic = "" }: { preset?: stri
       </div>
 
       {status === "error" ? (
-        <p role="alert" className="border border-white/30 bg-coal p-4 text-white">
-          {error}
-        </p>
+        <div role="alert" className="border border-white/30 bg-coal p-4 text-white">
+          <p>{error}</p>
+          {/* The second route. No address is shown anywhere on the site (the
+              client's call), so the fallback is the inbox he does read. */}
+          <p className="mt-2 text-chalk">
+            Or send it as a message on{" "}
+            <a href={site.social.instagram} className="link" target="_blank" rel="noopener noreferrer">
+              Instagram
+            </a>
+            .
+          </p>
+        </div>
       ) : null}
 
       <div className="flex flex-wrap items-center gap-4">

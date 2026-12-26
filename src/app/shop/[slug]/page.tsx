@@ -58,11 +58,14 @@ export default async function ProductPage({ params }: Params) {
             <form action="/api/checkout" method="post" className="mt-8">
               <input type="hidden" name="slug" value={p.slug} />
               <fieldset>
-                <legend className="kicker text-chalk">Size</legend>
+                <legend className="kicker text-chalk">{p.sizes.length === 1 ? "Size" : "Pick a size"}</legend>
                 <div className="mt-2 flex flex-wrap gap-2">
-                  {p.sizes.map((s, i) => (
+                  {/* No size is chosen for the buyer. A pre-ticked S shipped a small to
+                      anyone who skimmed straight to the button, and a pre-order is a
+                      six-week mistake to correct. One-size goods tick themselves. */}
+                  {p.sizes.map((s) => (
                     <label key={s} className="inline-flex min-h-12 min-w-12 cursor-pointer items-center justify-center border border-chalk/30 px-4 text-white has-checked:border-teal has-checked:bg-teal has-checked:text-black has-focus-visible:outline-3 has-focus-visible:outline-offset-3 has-focus-visible:outline-teal">
-                      <input type="radio" name="size" value={s} defaultChecked={i === 0} className="sr-only" />
+                      <input type="radio" name="size" value={s} required defaultChecked={p.sizes.length === 1} className="sr-only" />
                       {s}
                     </label>
                   ))}
